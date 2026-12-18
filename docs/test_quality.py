@@ -37,7 +37,9 @@ class Quality(unittest.TestCase):
 
                 with patch.dict(os.environ, GITHUB_STEP_SUMMARY=str(summary)), contextlib.redirect_stdout(io.StringIO()):
                     status = uptime.run(request, lambda _: None)
-                self.assertEqual(status, int(mode != "ok" and (mode != "html-pdf" or any(c[2] == "%PDF-" for c in checks))))
+                has_pdf = any(item[2] == "%PDF-" for item in checks)
+                should_fail = mode in ("primary", "backup") or (mode == "html-pdf" and has_pdf)
+                self.assertEqual(status, int(should_fail))
                 self.assertEqual(summary.read_text().count("| ["), len(checks))
                 self.assertEqual(set(calls), {c[1] for c in checks})
 

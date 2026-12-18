@@ -25,64 +25,10 @@ concurrency:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 最多 16 项，每项 3 × 25 秒 + 两次 3 秒间隔。
+    timeout-minutes: 25
     steps:
-      - name: 探测主站与备用站
-        run: |
-          set -u
-          FAILED=0
-          PASSED=0
-          SUMMARY=""
-
-          # check <描述> <URL> <必须出现的字符串> [期望状态码]
-          check() {
-            local name="$1" url="$2" needle="$3" want="${4:-200}"
-            local code="" i=0
-            for i in 1 2 3; do
-              code=$(curl -s -o /tmp/probe_body -w '%{http_code}' \
-                     --compressed --max-time 30 "$url" 2>/dev/null || echo 000)
-              if [ "$code" = "$want" ] && grep -qF "$needle" /tmp/probe_body 2>/dev/null; then
-                echo "✅ $name  HTTP $code  内容匹配"
-                SUMMARY="${SUMMARY}| $name | $code | ✅ |"$'\n'
-                PASSED=$((PASSED + 1))
-                return 0
-              fi
-              sleep 5
-            done
-            echo "❌ $name  HTTP $code  缺失内容: $needle"
-            SUMMARY="${SUMMARY}| $name | $code | ❌ 缺 \"$needle\" |"$'\n'
-            FAILED=$((FAILED + 1))
-            return 1
-          }
-
-          echo "=== 主站 chenchen913.pages.dev ==="
-          check "主站首页"        "https://chenchen913.pages.dev/"                        "王晨"
-          check "主站首页 canonical" "https://chenchen913.pages.dev/"                     'canonical" href="https://chenchen913.pages.dev/"'
-          check "主站项目详情"     "https://chenchen913.pages.dev/projects/campus-qa-bot/" "校园知识库"
-          check "主站论文详情"     "https://chenchen913.pages.dev/publications/rgv-dynamic-scheduling/" "智能 RGV"
-          check "主站 sitemap"    "https://chenchen913.pages.dev/sitemap.xml"             "chenchen913.pages.dev"
-          check "主站 404 行为"   "https://chenchen913.pages.dev/uptime-probe-404-check"  "404" 404
-
-          echo
-          echo "=== 备用站 chenchen913.github.io ==="
-          check "备用站首页"       "https://chenchen913.github.io/"                        "王晨"
-          check "备用站首页 canonical" "https://chenchen913.github.io/"                    'canonical" href="https://chenchen913.github.io/"'
-          check "备用站项目详情"    "https://chenchen913.github.io/projects/campus-qa-bot/" "校园知识库"
-
-          echo
-          echo "=== 结果：通过 $PASSED 项，失败 $FAILED 项 ==="
-
-          {
-            echo "## 站点探活结果"
-            echo
-            echo "| 检查项 | HTTP | 结果 |"
-            echo "|---|---|---|"
-            printf '%s' "$SUMMARY"
-            echo
-            echo "通过 **$PASSED** 项，失败 **$FAILED** 项。"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-          if [ "$FAILED" -gt 0 ]; then
-            echo "::error::有 $FAILED 项探活失败，详见上方输出"
-            exit 1
-          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 docs/uptime.py

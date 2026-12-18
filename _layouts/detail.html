@@ -148,8 +148,8 @@
     <div class="nav-inner">
       <div class="nav-links-wrap">
         <nav class="nav-links" id="nav-links">
-          <a href="{{ '/index.html' | relative_url }}" class="detail-zh">← 返回主页</a>
-          <a href="{{ '/en.html' | relative_url }}" class="detail-en">← Back to Home</a>
+          <a href="{{ '/' | relative_url }}" class="detail-zh">← 返回主页</a>
+          <a href="{{ site.english_path | relative_url }}" class="detail-en">← Back to Home</a>
         </nav>
       </div>
       <!-- 控件区与主页保持一致（此前详情页缺失，进入后无法切语言/深浅色，只能退回主页）。
@@ -222,25 +222,32 @@
         </div>
       </div>
 
-      <!-- PDF 查看器：单实例放在语言区块之外，中英文共用，避免同一 PDF 被加载两次。
-           初始不写 src，由脚本按语言从 data-zh/data-en 赋值，避免两种 PDF 都被下载；
-           无 JS 时 iframe 为空为文档化取舍。
-           pdf 字段约定为裸文件名（如 foo.pdf）；构造路径前 remove_first '/' 防误写绝对路径，
-           含 '..' 的值直接跳过，避免拼接出越界路径。 -->
-      {% if page.zh.pdf or page.en.pdf %}
+      {% comment %}仅为实际存在的原文生成链接；单种原文可供两种语言阅读。{% endcomment %}
+      {% assign pdf_zh = '' %}
+      {% assign pdf_en = '' %}
+      {% for asset in site.static_files %}
+        {% if asset.path contains '/assets/publications/' and asset.extname == '.pdf' %}
+          {% if asset.name == page.zh.pdf %}{% assign pdf_zh = asset.path %}{% endif %}
+          {% if asset.name == page.en.pdf %}{% assign pdf_en = asset.path %}{% endif %}
+        {% endif %}
+      {% endfor %}
+      {% if pdf_zh != '' or pdf_en != '' %}
       <div style="margin-top:2em;">
-        <iframe id="pdf-frame"{% if page.zh.pdf %}{% assign pdf_zh = page.zh.pdf | remove_first: '/' %}{% if pdf_zh != '' and pdf_zh != '#' %}{% unless pdf_zh contains '..' %} data-zh="{{ '/assets/pdf-viewer.html?file=' | relative_url }}{{ pdf_zh | prepend: '/assets/publications/' | relative_url | escape }}"{% endunless %}{% endif %}{% endif %}{% if page.en.pdf %}{% assign pdf_en = page.en.pdf | remove_first: '/' %}{% if pdf_en != '' and pdf_en != '#' %}{% unless pdf_en contains '..' %} data-en="{{ '/assets/pdf-viewer.html?file=' | relative_url }}{{ pdf_en | prepend: '/assets/publications/' | relative_url | escape }}"{% endunless %}{% endif %}{% endif %} style="width:100%; height:850px; border:1px solid var(--border); border-radius:8px;" title="PDF 文档 / PDF Document"></iframe>
+        <p style="margin-bottom: .75em;">
+          <a class="original-pdf detail-zh" target="_blank" rel="noopener" href="{{ pdf_zh | default: pdf_en | relative_url | escape }}">打开 PDF 原文 ↗</a>
+          <a class="original-pdf detail-en" target="_blank" rel="noopener" href="{{ pdf_en | default: pdf_zh | relative_url | escape }}">Open original PDF ↗</a>
+        </p>
+        <iframe hidden id="pdf-frame" style="width:100%; height:850px; border:1px solid var(--border); border-radius:8px;" title="PDF 文档 / PDF Document"></iframe>
         <script>
           (function () {
-            var f = document.getElementById('pdf-frame');
-            if (!f) return;
-            var en = f.getAttribute('data-en');
-            var zh = f.getAttribute('data-zh');
-            var isEn = document.documentElement.classList.contains('lang-en');
-            if (isEn && en) f.src = en;
-            else if (!isEn && zh) f.src = zh;
-            else if (en) f.src = en;
-            else if (zh) f.src = zh;
+            var frame = document.getElementById('pdf-frame');
+            var lang = document.documentElement.classList.contains('lang-en') ? 'en' : 'zh';
+            var file = document.querySelector('.original-pdf.detail-' + lang);
+            var viewer = new URL("{{ '/assets/pdf-viewer.html' | relative_url }}", location.href);
+            viewer.searchParams.set('file', file.getAttribute('href'));
+            viewer.searchParams.set('lang', lang);
+            frame.src = viewer.href;
+            frame.hidden = false;
           })();
         </script>
       </div>

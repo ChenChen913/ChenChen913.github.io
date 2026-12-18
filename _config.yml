@@ -73,3 +73,6 @@ exclude:
   - README_EN.md
   - LICENSE
   - .workbuddy/
+
+# 英文主页最终 URL，磁盘文件均为 en.html
+english_path: "/en.html"

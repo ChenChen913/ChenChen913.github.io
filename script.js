@@ -373,6 +373,9 @@
         computeActiveSection();
       }
       window.addEventListener("load", refreshOnLayoutChange);
+      document.querySelectorAll("details").forEach(function (panel) {
+        panel.addEventListener("toggle", refreshOnLayoutChange);
+      });
 
       /* ------------------------------------------------------------
          语言切换前保存滚动比例，用于目标页恢复精确位置。

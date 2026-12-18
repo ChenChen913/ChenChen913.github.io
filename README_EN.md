@@ -83,23 +83,19 @@ If installing Ruby is inconvenient, just push to GitHub and let Actions build it
 
 ## Editing Workflow
 
-1. **Edit content**: update the corresponding YAML files under `_data/`
-   (remember to update both Chinese and English fields); edit project /
-   publication bodies in `_projects/` and `_publications/`. When homepage
-   content changes, mirror it in `portfolio-single-file.html`.
-2. **Refresh dates**: run `python update-date.py` to sync both homepage and
-   fallback footers, the fallback banner, and the sync marker.
-3. **Local check**: run `python check_portfolio_sync.py` and preview locally;
-   watch YAML indentation and Liquid tag pairing.
-4. **Commit & push**:
-   ```bash
-   git add -A
-   git commit -m "update notes"
-   git push origin main
-   ```
-5. **Verify deployment**: confirm the Actions build succeeds, then refresh both
-   [chenchen913.pages.dev](https://chenchen913.pages.dev) (primary) and
-   [chenchen913.github.io](https://chenchen913.github.io) (backup).
+Edit both languages in `_data/`, `_projects/` and `_publications/`. Use a Python 3.13 virtual environment and run the applicable steps below.
+
+```bash
+python -m pip install --require-hashes -r requirements-ci.txt
+# Content edits refresh dates and regenerate the offline file
+python update-date.py
+# For layout, style, script, avatar or navigation changes, preserve content dates
+python check_portfolio_sync.py --write
+python check_portfolio_sync.py
+python docs/test_quality.py
+```
+
+Commit the generated `portfolio-single-file.html` with the changes. PRs, `codex/**` branches and weekly checks validate both builds without publishing. A push to main or a manual deploy from main releases both validated artifacts independently. Check the two URLs, content and asset hashes. The English landing pages use [Cloudflare /en](https://chenchen913.pages.dev/en) and [GitHub /en.html](https://chenchen913.github.io/en.html). See [deployment notes](DEPLOY.md).
 
 ## License
 

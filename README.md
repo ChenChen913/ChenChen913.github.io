@@ -11,7 +11,7 @@
 
 - Jekyll 静态站点生成
 - Cloudflare Pages（主站）+ GitHub Pages（备用）双站部署
-- GitHub Actions 统一构建，同一份产物分别发布到两个平台
+- GitHub Actions 按域名分别构建和校验，两个发布任务独立执行
 - 中英文双语独立页面
 - 响应式设计（PC / 平板 / 手机）
 
@@ -82,21 +82,22 @@ bundle exec jekyll serve
 
 ## 修改流程
 
-1. **改内容**：编辑 `_data/` 下对应的 YAML 文件（中英文字段都要改）；
-   项目 / 论文正文改 `_projects/`、`_publications/` 下的 Markdown；主页展示内容变化时，
-   同步 `portfolio-single-file.html` 中对应的中英文内容。
-2. **更新日期**：运行 `python update-date.py`，同步主页与备案页页脚、备案页顶部日期和最后同步标记。
-3. **本地校验**：运行 `python check_portfolio_sync.py`；本地预览确认无误，注意 YAML 缩进和 Liquid 标签配对。
-4. **提交推送**：
-   ```bash
-   git add -A
-   git commit -m "更新说明"
-   git push origin main
-   ```
-5. **验证部署**：GitHub 仓库 Actions 页面确认 `build-and-deploy` 全绿（约 1 分钟）。
-   该 job 会连续发布两个站点，刷新 [chenchen913.pages.dev](https://chenchen913.pages.dev)
-   （主站）与 [chenchen913.github.io](https://chenchen913.github.io)（备用）确认效果。
-   两边产物由同一套流程生成，页面字节数应当一致。
+使用 Python 3.13 虚拟环境。首次安装依赖后，根据修改类型选择命令。
+
+```bash
+python -m pip install --require-hashes -r requirements-ci.txt
+# 内容更新，刷新日期并生成离线版
+python update-date.py
+# 只调整模板、样式、脚本、头像或导航时，保留原日期
+python check_portfolio_sync.py --write
+# 推送前只读验证
+python check_portfolio_sync.py
+python docs/test_quality.py
+```
+
+修改 `_data/`、`_projects/` 或 `_publications/` 的内容时同步维护两种语言。请将生成的 `portfolio-single-file.html` 一并提交。详细步骤见[内容指南](CONTENT-GUIDE.md)。
+
+PR、`codex/**` 工作分支和周检执行只读验证。推送 main 或在 main 手动勾选发布时，验证成功后分别发布 [Cloudflare Pages](https://chenchen913.pages.dev/) 与 [GitHub Pages](https://chenchen913.github.io/)。两个域名、英文路径（`/en` 与 `/en.html`）和部分时间戳不同。按各自最终地址、关键资源和正文检查，详见[发布说明](DEPLOY.md)与[规格](docs/SPEC-site-quality.md)。
 
 ## 许可证
 

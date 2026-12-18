@@ -7,6 +7,9 @@
 
 | 路径 | 是什么 | 什么时候看 |
 |---|---|---|
+| [SPEC-site-quality.md](SPEC-site-quality.md) | 本轮交付标准与回退策略 | 验收首页、离线版和发布流程时 |
+| `offline.py`、`offline.template.html` | 离线页面生成器 | 调整离线版时 |
+| `test_quality.py`、`check_sites.rb`、`browser.cjs`、`uptime.py` | 回归、产物、浏览器和站点检查 | 用法见 [DEPLOY.md](../DEPLOY.md) |
 | `acceptance-2026-10-27-cloudflare.md` | Cloudflare 迁移验收记录（P0/P1/P2 缺陷清单与决策依据） | 想确认「为什么两站各自 canonical」「为什么不做 CSP」「为什么接受 308」时 |
 | `history/AUDIT-LOG.md` | 四轮审核的结论汇总 + 贯穿多轮的教训 | 想知道某个设计怎么定下来的、之前踩过什么坑 |
 | `history/plans/` | 已完成的实施计划（施工记录，含每步验证命令） | 想回溯某次修复的具体操作步骤 |

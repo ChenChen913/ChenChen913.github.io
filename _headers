@@ -1,8 +1,8 @@
 # Cloudflare Pages 响应头配置
 #
-# 生效前提：本文件必须出现在构建产物 _site/ 根目录下。
-# Jekyll 默认忽略所有以 _ 开头的文件，所以 _config.yml 的 include 列表里必须包含
-# _headers，否则它永远不会被复制进 _site，Cloudflare 也就读不到——配了等于没配。
+# 生效前提：本文件必须出现在构建产物 _site_cf/ 根目录下。
+# Jekyll 默认忽略所有以 _ 开头的文件，所以 _config.cloudflare.yml 的 include 列表里必须包含
+# _headers，否则它永远不会被复制进 _site_cf，Cloudflare 也就读不到——配了等于没配。
 #
 # 刻意不配 Cache-Control：
 #   Cloudflare Pages 默认对可缓存资源返回 `public, max-age=0, must-revalidate` 并带 Etag，

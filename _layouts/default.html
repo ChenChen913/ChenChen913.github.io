@@ -13,6 +13,8 @@
 {% assign has_pubs = false %}{% if site.publications.size > 0 %}{% assign has_pubs = true %}{% endif %}
 {% assign has_projs = false %}{% if site.projects.size > 0 %}{% assign has_projs = true %}{% endif %}
 {% assign has_exp = false %}{% if e.roles.size > 0 %}{% assign has_exp = true %}{% endif %}
+{% assign home_path = '/' %}
+{% if l == 'en' %}{% assign home_path = site.english_path %}{% endif %}
 <!DOCTYPE html>
 <html lang="{% if l == 'zh' %}zh-CN{% else %}en{% endif %}">
 <head>
@@ -25,17 +27,13 @@
 <meta property="og:title" content="{{ p.name | escape }} · {% if l == 'zh' %}个人主页{% else %}Personal Homepage{% endif %}">
 <meta property="og:type" content="website">
 <meta property="og:description" content="{{ page_desc | escape }}">
-<meta property="og:url" content="{{ page.url | absolute_url }}">
+<meta property="og:url" content="{{ home_path | absolute_url }}">
 <meta property="og:image" content="{{ '/assets/og-image.png' | absolute_url }}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<link rel="canonical" href="{{ page.url | absolute_url }}">
-<!-- 双语版本互指，帮助搜索引擎识别语言对应关系（本布局仅用于 index.html / en.html）
-     注：中文与 x-default 指向根路径 / 而非 /index.html —— Cloudflare Pages 会把
-     /index.html 308 跳到 /，hreflang 指向最终地址更规范；根路径在 GitHub Pages
-     上同样返回首页，两站通用。英文只能保留 /en.html（GitHub Pages 不认 /en）。 -->
+<link rel="canonical" href="{{ home_path | absolute_url }}">
 <link rel="alternate" hreflang="zh-CN" href="{{ '/' | absolute_url }}">
-<link rel="alternate" hreflang="en" href="{{ '/en.html' | absolute_url }}">
+<link rel="alternate" hreflang="en" href="{{ site.english_path | absolute_url }}">
 <link rel="alternate" hreflang="x-default" href="{{ '/' | absolute_url }}">
 <meta name="theme-color" content="#F4F5F7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14161A" media="(prefers-color-scheme: dark)">
@@ -121,9 +119,9 @@
 
       <div class="nav-controls">
         {% if l == 'zh' %}
-        <a href="{{ '/en.html' | relative_url }}" id="lang-switch" class="lang-btn" aria-label="EN - English version">EN</a>
+        <a href="{{ site.english_path | relative_url }}" id="lang-switch" class="lang-btn" aria-label="EN - English version">EN</a>
         {% else %}
-        <a href="{{ '/index.html' | relative_url }}" id="lang-switch" class="lang-btn" aria-label="中文 - Switch to Chinese">中文</a>
+        <a href="{{ '/' | relative_url }}" id="lang-switch" class="lang-btn" aria-label="中文 - Switch to Chinese">中文</a>
         {% endif %}
         <button id="theme-toggle" class="theme-btn" type="button" aria-label="{% if l == 'zh' %}切换深浅色模式{% else %}Toggle dark/light mode{% endif %}">
           <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.3"/><path d="M12 2.5v3M12 18.5v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2.5 12h3M18.5 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>
@@ -148,32 +146,45 @@
             <div class="avatar-fallback" id="avatar-fallback" aria-hidden="true"></div>
           </div>
         </div>
+        <div class="profile-actions">
+          {% if has_projs %}<a href="#projects" class="primary-action">{% if l == 'zh' %}查看项目{% else %}Projects{% endif %} <span aria-hidden="true">↓</span></a>{% endif %}
+          {% assign github_scheme = s.github | downcase | split: '://' | first %}
+          {% if github_scheme == 'https' or github_scheme == 'http' %}<a href="{{ s.github | escape }}" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>{% endif %}
+          <a href="#contact">{% if l == 'zh' %}联系我{% else %}Contact{% endif %}</a>
+        </div>
       </div>
     </header>
 
-    <!-- 教育背景 -->
-    {% assign edu = site.data.education[l] | default: site.data.education.zh %}
-    <section class="section" id="education">
-      <h2 class="section-title">{% if l == 'zh' %}教育背景{% else %}Education{% endif %}</h2>
-      <div class="card">
-        <div class="edu-header">
-          <span class="edu-school">{{ edu.school | escape }}</span>
-          <span class="edu-meta">{{ edu.period | escape }}</span>
+    <!-- 项目经历 -->
+    {% if has_projs %}
+    <section class="section" id="projects">
+      <h2 class="section-title">{% if l == 'zh' %}项目经历{% else %}Projects{% endif %}</h2>
+      {% for proj in site.projects %}
+      {% assign pd = proj[l] %}{% unless pd %}{% assign pd = proj.zh %}{% endunless %}
+      <article class="card project-entry">
+        <span class="project-index" aria-hidden="true">{{ forloop.index | prepend: '00' | slice: -2, 2 }}</span>
+        <h3 class="project-title">
+          <a href="{{ proj.url | relative_url }}?lang={{ l }}" style="color:inherit;text-decoration:none;">{{ pd.title | escape }}</a>
+        </h3>
+        <div class="project-meta">{{ pd.meta | escape }}</div>
+        <p class="project-desc">{{ pd.desc | escape }}</p>
+        <div class="tag-row" style="margin-bottom:0.9em;">
+          {% for t in pd.tech %}<span class="tag">{{ t | escape }}</span>{% endfor %}
         </div>
-        <p class="edu-detail">{{ edu.detail | escape }}</p>
-        {% if edu.honors %}
-        <ul class="dash-list">
-          {% for h in edu.honors %}<li>{{ h | escape }}</li>{% endfor %}
-        </ul>
-        {% endif %}
-        {% if edu.courses %}
-        <p class="sub-label">{{ edu.courses_label | escape }}</p>
-        <div class="tag-row">
-          {% for c in edu.courses %}<span class="tag">{{ c | escape }}</span>{% endfor %}
+        <div class="project-links">
+          <a class="detail-link" href="{{ proj.url | relative_url }}?lang={{ l }}">{% if l == 'zh' %}查看项目详情{% else %}View project{% endif %} <span aria-hidden="true">→</span></a>
+          {% assign gh = proj.github | downcase %}{% assign gh_scheme = gh | split: '://' | first %}{% assign dh = proj.demo | downcase %}{% assign dh_scheme = dh | split: '://' | first %}
+          {% if proj.github and proj.github != '#' %}
+          <a href="{% if gh_scheme == 'http' or gh_scheme == 'https' %}{{ proj.github | escape }}{% else %}#{% endif %}" target="_blank" rel="noopener noreferrer">{% if l == 'zh' %}GitHub 仓库{% else %}GitHub Repo{% endif %}</a>
+          {% endif %}
+          {% if proj.demo and proj.demo != '#' %}
+          <a href="{% if dh_scheme == 'http' or dh_scheme == 'https' %}{{ proj.demo | escape }}{% else %}#{% endif %}" target="_blank" rel="noopener noreferrer">{% if l == 'zh' %}在线演示{% else %}Live Demo{% endif %}</a>
+          {% endif %}
         </div>
-        {% endif %}
-      </div>
+      </article>
+      {% endfor %}
     </section>
+    {% endif %}
 
     <!-- 工作经历 -->
     {% if has_exp %}
@@ -212,36 +223,6 @@
       </div>
     </section>
 
-    <!-- 项目经历 -->
-    {% if has_projs %}
-    <section class="section" id="projects">
-      <h2 class="section-title">{% if l == 'zh' %}项目经历{% else %}Projects{% endif %}</h2>
-      {% for proj in site.projects %}
-      {% assign pd = proj[l] %}{% unless pd %}{% assign pd = proj.zh %}{% endunless %}
-      <article class="card project-entry">
-        <span class="project-index" aria-hidden="true">{{ forloop.index | prepend: '00' | slice: -2, 2 }}</span>
-        <h3 class="project-title">
-          <a href="{{ proj.url | relative_url }}?lang={{ l }}" style="color:inherit;text-decoration:none;">{{ pd.title | escape }}</a>
-        </h3>
-        <div class="project-meta">{{ pd.meta | escape }}</div>
-        <p class="project-desc">{{ pd.desc | escape }}</p>
-        <div class="tag-row" style="margin-bottom:0.9em;">
-          {% for t in pd.tech %}<span class="tag">{{ t | escape }}</span>{% endfor %}
-        </div>
-        <div class="project-links">
-          {% assign gh = proj.github | downcase %}{% assign gh_scheme = gh | split: '://' | first %}{% assign dh = proj.demo | downcase %}{% assign dh_scheme = dh | split: '://' | first %}
-          {% if proj.github and proj.github != '#' %}
-          <a href="{% if gh_scheme == 'http' or gh_scheme == 'https' %}{{ proj.github | escape }}{% else %}#{% endif %}" target="_blank" rel="noopener noreferrer">{% if l == 'zh' %}GitHub 仓库{% else %}GitHub Repo{% endif %}</a>
-          {% endif %}
-          {% if proj.demo and proj.demo != '#' %}
-          <a href="{% if dh_scheme == 'http' or dh_scheme == 'https' %}{{ proj.demo | escape }}{% else %}#{% endif %}" target="_blank" rel="noopener noreferrer">{% if l == 'zh' %}在线演示{% else %}Live Demo{% endif %}</a>
-          {% endif %}
-        </div>
-      </article>
-      {% endfor %}
-    </section>
-    {% endif %}
-
     <!-- 论文发表 -->
     {% if has_pubs %}
     <section class="section" id="publications">
@@ -260,6 +241,32 @@
     </section>
     {% endif %}
 
+    <!-- 教育背景 -->
+    {% assign edu = site.data.education[l] | default: site.data.education.zh %}
+    <section class="section" id="education">
+      <h2 class="section-title">{% if l == 'zh' %}教育背景{% else %}Education{% endif %}</h2>
+      <div class="card">
+        <div class="edu-header">
+          <span class="edu-school">{{ edu.school | escape }}</span>
+          <span class="edu-meta">{{ edu.period | escape }}</span>
+        </div>
+        <p class="edu-detail">{{ edu.detail | escape }}</p>
+        {% if edu.honors %}
+        <ul class="dash-list">
+          {% for h in edu.honors %}<li>{{ h | escape }}</li>{% endfor %}
+        </ul>
+        {% endif %}
+        {% if edu.courses %}
+        <details class="courses">
+          <summary>{{ edu.courses_label | escape }}</summary>
+          <div class="tag-row">
+            {% for c in edu.courses %}<span class="tag">{{ c | escape }}</span>{% endfor %}
+          </div>
+        </details>
+        {% endif %}
+      </div>
+    </section>
+
     <!-- 联系方式 -->
     <section class="section" id="contact">
       <h2 class="section-title">{% if l == 'zh' %}联系方式{% else %}Contact{% endif %}</h2>
@@ -275,8 +282,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
           <!-- 邮箱 href 与显示文本均由 JS 用字符码拼装，源码中不出现明文邮箱（防简单抓取）。
                邮箱数据以 _data/social.yml 为准；下方字符码数组需与之一致。
-               修改邮箱时同步：social.yml、本文件 JS 数组、index_empty.html JS 数组、
-               portfolio-single-file.html 明文（check_portfolio_sync.py 自动校验）。 -->
+               修改邮箱时同步 social.yml、本文件和 index_empty.html 的 JS 数组，再生成离线版。 -->
           <a href="#" id="email-link" rel="nofollow"><noscript>邮箱需启用 JavaScript 查看 / Enable JavaScript to view email</noscript></a>
           <script>
             (function () {

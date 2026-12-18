@@ -2,153 +2,114 @@ name: Deploy Jekyll site
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'codex/**']
+  pull_request:
   schedule:
-    - cron: '0 3 * * 1'   # 每周一 03:00 UTC 触发只读内部链接巡检
-  workflow_dispatch:       # 手动触发：默认只跑只读链接检查；勾选 deploy 则强制重新部署
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
     inputs:
       deploy:
-        description: 强制重新部署站点（不勾选则只跑只读链接检查）
+        description: 从 main 重新部署两个站点（默认仅验证）
         type: boolean
         required: false
         default: false
 
+permissions:
+  contents: read
+
+# Only production runs share the lock. Never cancel a release halfway through.
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.deploy == true) && 'pages-deploy' || github.run_id }}
+  cancel-in-progress: false
+
 jobs:
-  build-and-deploy:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    # push 或手动勾选 deploy 时部署；定时/默认手动只跑外链巡检
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.deploy == 'true')
-    # 同一时刻只允许一个 Pages 部署，防止旧构建后完成反而覆盖新构建的竞态。
-    # cancel-in-progress 设为 false（GitHub Pages 官方模板配置）：
-    # 不取消进行中的生产部署，让其跑完，新触发的部署排队等待。
-    concurrency:
-      group: "pages-deploy"
-      cancel-in-progress: false
+    timeout-minutes: 25
+    outputs:
+      publish: ${{ steps.gate.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b
+        with:
+          ruby-version: '3.3.12'
+          bundler-cache: true
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Static and offline checks
+        run: |
+          node --check script.js
+          ruby -ryaml -e 'Dir["_data/**/*.yml", "_data/**/*.yaml", "_config*.yml"].each { |f| YAML.safe_load_file(f, permitted_classes: [], aliases: false) }'
+          python -m pip install --require-hashes -r requirements-ci.txt --quiet
+          python check_portfolio_sync.py
+          python docs/test_quality.py -v
+      - name: Build and validate both sites
+        run: |
+          bundle exec jekyll build
+          bundle exec jekyll build --config _config.yml,_config.cloudflare.yml --destination _site_cf
+          # Remove only the unused stylesheet supplied by the Pages default theme.
+          rm -f _site/assets/css/style.css _site_cf/assets/css/style.css
+          bundle exec ruby docs/check_sites.rb
+          for dir in _site _site_cf; do
+            bundle exec htmlproofer "$dir" --disable-external --allow-missing-href --no-enforce-https
+          done
+      - name: Test bilingual pages, mobile PDF controls and offline fallback
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund --ignore-scripts playwright-core@1.62.1
+          export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          export CHROME_PATH="$(command -v google-chrome)"
+          node docs/browser.cjs
+          git diff --exit-code HEAD
+      - name: Allow production artifacts only on an authorized main run
+        id: gate
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy))
+        run: echo "publish=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
+        if: steps.gate.outputs.publish == 'true'
+        with:
+          path: ./_site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.gate.outputs.publish == 'true'
+        with:
+          name: cloudflare-site
+          path: ./_site_cf
+          if-no-files-found: error
+          retention-days: 1
+
+  github-pages:
+    needs: verify
+    if: needs.verify.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
-      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      # action 固定到完整 commit SHA，防止可变主版本标签被重定向/攻破后获得部署级权限
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 0 # 完整历史：portfolio 同步检查需要按路径查询提交日期
-
-      - uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b
-        with:
-          ruby-version: '3.3.12'
-          bundler-cache: true
-
-      # 显式固定 Python 版本：ubuntu-latest 的默认 Python 会随镜像升级
-      # （2026-11 已升到 3.14），而 requirements-ci.txt 里的 PyYAML 6.0.2
-      # 没有 cp314 wheel，会回退到 sdist 触发 hash 校验失败，导致部署中断。
-      # 固定 3.13 即可命中官方 wheel，构建快且结果确定。
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.13'
-
-      - name: Static checks
-        run: |
-          node --check script.js
-          ruby -e 'require "yaml"; Dir["_data/**/*.yml", "_data/**/*.yaml", "_config*.yml"].each { |f| YAML.safe_load_file(f, permitted_classes: [], aliases: false) }; puts "YAML OK"'
-
-      - name: Check portfolio sync freshness
-        run: |
-          # pyyaml 固定版本并哈希校验，避免部署任务从 PyPI 拉到未审计的新版本
-          python -m pip install --require-hashes -r requirements-ci.txt --quiet
-          python check_portfolio_sync.py
-
-      # 本站为用户名级站点（chenchen913.github.io），baseurl 为空，
-      # 构建产物即部署在域名根，无需 actions/configure-pages / --baseurl。
-      - name: Build site
-        run: |
-          bundle exec jekyll build
-          # 移除 github-pages gem 默认主题(minima)自动生成的未引用样式表 assets/css/style.css
-          # （约 136KB 死重量，本站实际使用根目录 style.css）。若未来新增真正的 assets/css 资源请删除本行。
-          rm -f _site/assets/css/style.css
-
-      # 链接/产物校验：检查内部死链与图片 alt 缺失等，防止内容性回归。
-      # 阻断式：任何死链或 alt 缺失都会让部署失败。
-      # 注：html-proofer 5.x 移除了 --assume-extension（jekyll 目录型 permalink 默认即按 index.html 解析）。
-      # 注：--disable-external 为有意取舍——外部站点（X/GitHub 等）的反爬策略会导致误报，
-      #     定时/手动巡检同样只检查内部链接；CI 不向外部站点发起未验证请求。
-      - name: Check internal links (blocking)
-        run: |
-          bundle exec htmlproofer ./_site --disable-external --allow-missing-href --no-enforce-https
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
-        with:
-          path: ./_site
-
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
 
-      # ============================================================
-      # Cloudflare Pages（主站 chenchen913.pages.dev）
-      # ------------------------------------------------------------
-      # 刻意再构建一次，而不是复用 _site：_site 里的 canonical / og:url /
-      # hreflang / sitemap 都指向 github.io，直接传上去会让 pages.dev 自称
-      # 是 github.io 的副本。用 --config 追加 _config.cloudflare.yml 覆盖 url，
-      # 两站各自拥有正确的绝对地址，互不抢权重。
-      #
-      # 位置在 GitHub Pages 部署之后：主站优先保证，Cloudflare 侧出问题不会
-      # 回溯影响已经完成的 Pages 部署。
-      # ============================================================
-      - name: Build for Cloudflare Pages
-        run: |
-          bundle exec jekyll build --config _config.yml,_config.cloudflare.yml --destination _site_cf
-          # 同 _site 的处理：移除 github-pages 主题自动生成的未引用样式表
-          rm -f _site_cf/assets/css/style.css
-
-      # wrangler 版本写死为具体版本号，避免浮动主版本被替换
-      # （与上方 action 固定完整 commit SHA 是同一思路）。
-      # --commit-dirty=true：runner 上存在未跟踪的 _site_cf，不加会被判为脏仓库报错。
-      # 本项目为 Direct Upload 模式：Cloudflare 不自行构建，产物由本步骤上传。
+  cloudflare-pages:
+    needs: verify
+    if: needs.verify.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: cloudflare-site
+          path: _site_cf
       - name: Deploy to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4.152.0 pages deploy _site_cf --project-name=chenchen913 --branch=main --commit-dirty=true
-
-  # 只读巡检：仅定时/手动触发，独立于部署（不阻断 Pages）。
-  # 所有 htmlproofer 调用统一 --disable-external，CI 不向外部站点发起未验证请求。
-  #
-  # 该 job 同时充当「部署健康度哨兵」。build-and-deploy 在定时触发时是 skip 的，
-  # 若部署链路坏掉（如 2026-11 PyYAML hash 失效），只有 push 才会暴露，而静态站
-  # 可能数周没有 push——故障就会长期静默。因此这里复跑一遍依赖安装与内容同步校验，
-  # 让周一凌晨的定时任务成为兜底报警。
-  check-internal-links:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.deploy != 'true')
-    # 巡检与部署互不排队：只读任务独立 concurrency group
-    concurrency:
-      group: "pages-links"
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 0
-      - uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b
-        with:
-          ruby-version: '3.3.12'
-          bundler-cache: true
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.13'
-      # 与 build-and-deploy 使用同一份 requirements-ci.txt：一旦依赖 hash 失效，
-      # 这里会先于下一次 push 报警，而不是等站点真的推不上去才发现。
-      - name: Check portfolio sync freshness
         run: |
-          python -m pip install --require-hashes -r requirements-ci.txt --quiet
-          python check_portfolio_sync.py
-      - name: Build site
-        run: bundle exec jekyll build
-      - name: Check internal links (non-blocking for deploy)
-        run: bundle exec htmlproofer ./_site --disable-external --allow-missing-href --no-enforce-https
+          test -f _site_cf/_headers && test -f _site_cf/index.html || exit 1
+          npx --yes wrangler@4.152.0 pages deploy _site_cf --project-name=chenchen913 --branch=main --commit-hash="$GITHUB_SHA" --commit-dirty=true

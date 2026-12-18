@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
-"""检查 portfolio-single-file.html 与数据源的内容级同步。
-
-校验两部分：
-1. 内容级：从 _data/*.yml 与 _projects/_publications 详情页 front matter 提取关键字段，
-   逐一断言出现在 portfolio-single-file.html 中（HTML 反转义后比较）。
-2. 新鲜度：portfolio 内的"最后同步：YYYY-MM-DD"标记不得早于相关数据文件的最后提交日期。
-"""
+"""只读校验离线版，--write 根据数据源重新生成。"""
+import argparse
+from pathlib import Path
+from docs.offline import render
 import glob
-import html
 import os
 import re
 import subprocess
@@ -35,75 +31,6 @@ def load_data():
             with open(path, encoding="utf-8") as f:
                 data[name] = yaml.safe_load(f) or {}
     return data
-
-
-def expected_fragments(data):
-    """从数据文件提取需要在单文件页中出现的文本片段。"""
-    frags = []
-
-    personal = data.get("personal", {})
-    for lang in ("zh", "en"):
-        p = personal.get(lang, {})
-        frags.extend([
-            p.get("name"), p.get("tagline"),
-            p.get("footer_copyright"), p.get("footer_updated"),
-        ])
-
-    social = data.get("social", {})
-    frags.extend([
-        social.get("email"),
-        social.get("github"), social.get("github_display"),
-        social.get("gitee"), social.get("gitee_display"),
-        social.get("x"), social.get("x_display"),
-    ])
-    for lang in ("zh", "en"):
-        frags.append((social.get(lang) or {}).get("wechat"))
-
-    education = data.get("education", {})
-    for lang in ("zh", "en"):
-        edu = education.get(lang, {})
-        frags.extend([edu.get("school"), edu.get("detail"), edu.get("period")])
-        frags.append(edu.get("courses_label"))
-        frags.extend(edu.get("honors", []))
-        frags.extend(edu.get("courses", []))
-
-    experience = data.get("experience", {})
-    for role in experience.get("roles", []):
-        for lang in ("zh", "en"):
-            rd = role.get(lang) or role.get("zh") or {}
-            frags.extend([rd.get("role"), rd.get("company"), rd.get("period")])
-            frags.extend(rd.get("bullets", []))
-
-    skills = data.get("skills", {})
-    for lang in ("zh", "en"):
-        for cat in skills.get(lang, []):
-            frags.append(cat.get("category"))
-            frags.extend(cat.get("items", []))
-
-    for pattern in CONTENT_PATTERNS:
-        for path in glob.glob(os.path.join(repo, pattern), recursive=True):
-            with open(path, encoding="utf-8") as f:
-                text = f.read()
-            m = re.search(r"^---\n(.*?)\n---", text, re.S | re.M)
-            if not m:
-                continue
-            fm = yaml.safe_load(m.group(1)) or {}
-            for lang in ("zh", "en"):
-                d = fm.get(lang) or fm.get("zh") or {}
-                frags.extend([d.get("title"), d.get("desc"), d.get("meta")])
-                # 仅项目详情页的 tech 在主页卡片上渲染；论文 tech 不渲染，故不纳入校验。
-                if "_projects" in path:
-                    frags.extend(d.get("tech", []))
-                t = d.get("type")
-                if t:
-                    frags.append(t)
-
-    return [str(f).strip() for f in frags if f]
-
-
-def verify_fragments(text, frags):
-    """返回缺失片段列表；全部包含时返回空列表。"""
-    return [f for f in frags if f not in text]
 
 
 def extract_email_from_codes(text):
@@ -146,43 +73,6 @@ def check_email_arrays(data):
     return ok
 
 
-def check_content(data):
-    """内容级校验：单文件页必须包含所有关键字段。"""
-    try:
-        with open(portfolio, encoding="utf-8") as f:
-            text = html.unescape(f.read())
-    except OSError as e:
-        print(f"错误：无法读取 {portfolio}：{e}", file=sys.stderr)
-        return False
-
-    missing = verify_fragments(text, expected_fragments(data))
-    if missing:
-        print("错误：以下关键字段未在 portfolio-single-file.html 中找到（内容级同步失败）：",
-              file=sys.stderr)
-        for item in missing[:30]:
-            print(f"  - {item}", file=sys.stderr)
-        if len(missing) > 30:
-            print(f"  …（共 {len(missing)} 项缺失）", file=sys.stderr)
-        return False
-
-    # 顶部展示日期必须与“最后同步”标记一致，防止只更新页脚或标记的一处。
-    sync_match = re.search(r"最后同步：(\d{4})-(\d{2})-(\d{2})", text)
-    banner_match = re.search(r"离线备案页 · 内容同步于 (\d{4} 年 \d{2} 月 \d{2} 日)", text)
-    if not banner_match:
-        print("错误：备案页顶部缺少‘内容同步于 YYYY 年 MM 月 DD 日’日期。", file=sys.stderr)
-        return False
-    if sync_match:
-        expected_banner = f"{sync_match.group(1)} 年 {sync_match.group(2)} 月 {sync_match.group(3)} 日"
-        if banner_match.group(1) != expected_banner:
-            print(
-                f"错误：备案页顶部日期（{banner_match.group(1)}）与最后同步标记"
-                f"（{expected_banner}）不一致。",
-                file=sys.stderr,
-            )
-            return False
-    return True
-
-
 def check_marker_freshness():
     """新鲜度校验：'最后同步'标记不得早于相关文件的最后提交日期。"""
     try:
@@ -201,6 +91,8 @@ def check_marker_freshness():
     paths = []
     for pattern in DATA_PATTERNS + CONTENT_PATTERNS:
         paths.extend(glob.glob(os.path.join(repo, pattern), recursive=True))
+    # 导航顺序是布局信息。导航文案由生成文件的完整比较验证。
+    paths = [p for p in paths if Path(p).stem != "navigation"]
     if not paths:
         print("错误：未找到任何需要比对的数据/内容文件。", file=sys.stderr)
         return False
@@ -223,7 +115,7 @@ def check_marker_freshness():
     if last_commit > marker:
         print(
             f"错误：数据文件最近提交日期（{last_commit}）晚于 portfolio 的'最后同步'标记（{marker}）。\n"
-            "请手动同步 portfolio-single-file.html 的内容并更新标记后重新提交。",
+            "请运行 python update-date.py 更新内容与同步标记。",
             file=sys.stderr,
         )
         return False
@@ -232,17 +124,27 @@ def check_marker_freshness():
 
 
 def main():
-    data = load_data()
-    ok = check_content(data)
-    if not ok:
-        sys.exit(1)
-    ok = check_email_arrays(data)
-    if not ok:
-        sys.exit(1)
-    ok = check_marker_freshness()
-    if not ok:
-        sys.exit(1)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--write", action="store_true", help="从当前数据源重新生成单文件")
+    args = parser.parse_args()
+    try:
+        data = load_data()
+        if not check_email_arrays(data):
+            return 1
+        expected = render(data)
+        path = Path(portfolio)
+        if args.write:
+            temp = path.with_suffix(".html.tmp")
+            temp.write_text(expected, encoding="utf-8", newline="\n")
+            temp.replace(path)
+        elif not path.exists() or path.read_text(encoding="utf-8") != expected:
+            print("离线文件与源数据或模板不一致，运行 python check_portfolio_sync.py --write 重新生成。", file=sys.stderr)
+            return 1
+        return 0 if check_marker_freshness() else 1
+    except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as exc:
+        print(f"离线校验失败：{exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

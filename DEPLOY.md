@@ -51,7 +51,7 @@
 
 ### 🔧 修改后验证清单
 
-1. `python check_portfolio_sync.py` — 校验单文件备案页与数据内容同步
+1. 内容更新用 `python update-date.py`，纯样式和模板更新用 `python check_portfolio_sync.py --write`。再用 `python check_portfolio_sync.py` 只读核对。
 2. `bundle exec jekyll serve` — 本地预览
 3. 检查布局 / 深浅色切换 / 导航高亮 / 返回顶部按钮
 4. 中英文切换后滚动位置是否一致
@@ -248,11 +248,25 @@ git push -u origin main
 
 ### 6.2 自动构建流程
 
-每次 push 到 `main`，GitHub Actions（`.github/workflows/deploy.yml`）自动执行：静态检查（node/YAML）→ `check_portfolio_sync.py`（Python 依赖按 `requirements-ci.txt` 固定版本 + 哈希安装，Python 版本由 `actions/setup-python` 固定为 3.13）→ `jekyll build` → 内部链接检查 → 上传产物 → 部署到 GitHub Pages → 用追加配置再构建一次并上传 Cloudflare Pages。**不需要 gh-pages 分支，不需要手动点任何按钮。**
+推送到 `codex/**`、PR、每周一 03:00 UTC 以及未勾选部署的手动任务只运行 `verify`。推送到 main，或从 main 手动勾选 deploy 时，校验完成后分别运行 `github-pages` 和 `cloudflare-pages`，同一时间只发布一个生产批次。一方发布失败时，检查另一方的独立状态与实际站点。
 
-手动触发：仓库 Actions 页面可手动运行该工作流；勾选 **deploy** 输入可强制重新部署（不勾则只跑只读巡检）。
+验证任务使用 Ruby 3.3.12、Python 3.13，以及 runner 的 Chrome。首次安装用 `bundle install` 和 `python -m pip install --require-hashes -r requirements-ci.txt`。本地重现以下步骤时，在仓库外的临时目录安装浏览器驱动，避免把 npm 文件带进站点。
 
-定时触发：每周一 03:00 UTC 跑只读巡检（`check-internal-links` job）。该 job 不部署，但会完整复跑一遍依赖安装、`check_portfolio_sync.py`、`jekyll build` 和内部链接检查——它是部署链路的哨兵：即使长期没有 push，依赖 hash 失效或数据不同步也会在周一暴露，而不是等下次推送才发现。
+```bash
+python check_portfolio_sync.py
+python docs/test_quality.py
+bundle exec jekyll build
+bundle exec jekyll build --config _config.yml,_config.cloudflare.yml --destination _site_cf
+bundle exec ruby docs/check_sites.rb
+for dir in _site _site_cf; do
+  bundle exec htmlproofer "$dir" --disable-external --allow-missing-href --no-enforce-https
+done
+browser_dir=$(mktemp -d)
+npm install --prefix "$browser_dir" --ignore-scripts playwright-core@1.62.1
+NODE_PATH="$browser_dir/node_modules" CHROME_PATH="$(command -v google-chrome)" node docs/browser.cjs
+```
+
+macOS 上把 `CHROME_PATH` 替换成本机 Chromium 或 Chrome 可执行文件路径。`docs/check_sites.rb` 将主站 sitemap 中的英文入口改为最终路径，完成元数据、排除项与关键资源检查。两边磁盘都保留 en.html。浏览器验证会在本机回环地址模拟主站的干净路径。
 
 ### 6.3 部署后验证（push ≠ 部署成功）
 
@@ -291,34 +305,20 @@ Cloudflare Pages 为主站，GitHub Pages 转为备用入口与回滚退路。
 | 部署模式 | **Direct Upload**（Cloudflare 不自行构建，产物由 Actions 上传） |
 | 凭据 | GitHub Secrets：`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` |
 
-**双站机制**：`deploy.yml` 的 `build-and-deploy` 会构建两次并连续发布。
-
-1. `bundle exec jekyll build` → `_site`，canonical / og:url / hreflang / sitemap 指向 `github.io`，发布到 GitHub Pages；
-2. `bundle exec jekyll build --config _config.yml,_config.cloudflare.yml --destination _site_cf`，`url` 被覆盖为 `pages.dev`，由 wrangler 上传到 Cloudflare。
-
-两站产物同源同版本，同一路径的 HTML 字节数应当一致，内容差异只应来自绝对 URL 的域名部分。只想本地构建 Cloudflare 那一份时：
-
-```bash
-bundle exec jekyll build --config _config.yml,_config.cloudflare.yml --destination _site_cf
-```
-
-**为什么没开 Git 集成**：通过 API 创建的项目只能是 Direct Upload，Git 集成必须在 Dashboard 手动开启，且两者无法事后切换（要换得重建项目）。选 Direct Upload 是为了让两站产物完全一致——交给 Cloudflare 自行构建会用另一套 Ruby 环境，而本项目 `.ruby-version` 是 3.3.12，现场安装有构建超时风险。
+两个发布任务只接收验证后的对应产物。GitHub Pages 发布 `_site`。Cloudflare Pages 通过 Wrangler 上传 `_site_cf`，使用当前 main 提交号。检查各站最终 URL、文案和静态资源。域名、英文路径、站点地图时间戳和 `_headers` 存在性不同，页面字节数不能证明版本一致。请按 6.2 完整构建后再做手动发布。
 
 **已知差异（预期行为，不是 bug）**
 
 | 现象 | 说明 |
 |---|---|
-| `/xxx.html` 返回 308 跳到 `/xxx` | Cloudflare Pages 的干净 URL 规则。站内仍保留 `.html` 链接，因为 GitHub Pages 不认无扩展名路径。多出的一跳由 CDN 承担，`?lang=` 等查询参数在跳转中会保留（实测 `/en.html?v=1` → `/en?v=1`） |
+| `/xxx.html` 返回 308 | 主站英文入口直接指向 `/en`，历史链接 `/en.html` 可跳转，备用站保留 `/en.html` |
 | `_headers` 不生效 | 检查 `_config.cloudflare.yml` 的 `include:` 是否包含 `_headers`。Jekyll 默认忽略下划线文件，不 include 就永远进不了 `_site_cf`。**该配置刻意不放在 `_config.yml`**：include 会同时作用于 GitHub Pages 的产物，让 `github.io/_headers` 变成可公开下载的明文文件 |
-| 站内链接多一跳 | 同上，属双站并存的既定代价 |
 
 **限额（免费版）**：500 次构建/月、20,000 文件、单文件 25 MiB、`_headers` 最多 100 条规则。
 
 **token 过期后**：Dashboard → My Profile → API Tokens 重新生成（权限需含 `Account / Cloudflare Pages / Edit` 与 `Account / Account Settings / Read`），再执行 `gh secret set CLOUDFLARE_API_TOKEN`。
 
-**站点探活**：`.github/workflows/uptime-check.yml` 每天 UTC 01:00 / 13:00（北京时间 09:00 / 21:00）探测两站共 9 项——主站首页内容、首页 canonical 域名、项目详情、论文详情、sitemap 域名、不存在路径是否返回真 404，以及备用站的三项。
-
-每个检查**同时校验状态码与关键内容**，不只看 200：Cloudflare 在部署过程中可能返回 200 的错误页，纯状态码检查会漏报。单次失败自动重试 3 次（间隔 5 秒）避免瞬时抖动误报，结果写入 Actions Summary，失败则 workflow 失败并触发邮件。
+**站点探活**　每天 UTC 01:00 / 13:00 执行 `python3 docs/uptime.py`。逐站检查中英文入口、首页 canonical、首个项目与论文、首份 PDF 签名、sitemap 及 404。目前共 16 项。无项目、论文或 PDF 时跳过对应项目。每项最多三次请求，间隔三秒，完整结果写入 Actions Summary 后再决定工作流状态。
 
 手动跑一次：`gh workflow run uptime-check.yml`
 

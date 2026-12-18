@@ -1,6 +1,6 @@
 # 内容维护指南（增 · 删 · 改）
 
-> 本文档教你如何日常更新个人主页内容。主站日常更新主要改数据文件和 Markdown，不需要改模板、CSS 或 JS；主页展示内容发生变化时，还要同步 `portfolio-single-file.html` 中对应的中英文内容。
+> 本文档教你如何日常更新个人主页内容。主站日常更新主要改数据文件和 Markdown，不需要改模板、CSS 或 JS；主页展示内容发生变化时，运行下方脚本生成 `portfolio-single-file.html`。
 
 ---
 
@@ -22,8 +22,9 @@ assets/avatar.jpg     →      头像照片
 
 **核心原理**：Jekyll 读取数据文件，自动生成网页。你只管改数据，主站网页自动更新。
 
-> `portfolio-single-file.html` 是独立维护的离线备案页，不会由 Jekyll 自动生成。
-> 修改主页展示字段后，要同步其中的中英文内容；`update-date.py` 只自动同步日期，不能代替内容同步。
+> 在 Python 3.13 虚拟环境中运行 `python -m pip install --require-hashes -r requirements-ci.txt`。
+> 内容变动后运行 `python update-date.py`，它会同时更新日期和离线版。仅修改模板、样式、脚本、头像或导航时，运行 `python check_portfolio_sync.py --write`。
+> 离线版由 `docs/offline.py` 与 `docs/offline.template.html` 生成，包含双语首页和内嵌资源。请勿手工编辑生成结果。
 > 推送前运行 `python check_portfolio_sync.py`，检查遗漏。
 
 ---
@@ -155,6 +156,8 @@ roles:
 
 ```bash
 git rm _projects/old-project.md
+python update-date.py
+git add _data/personal.yml portfolio-single-file.html
 git commit -m "删除过时项目：old-project"
 git push
 ```
@@ -175,7 +178,7 @@ roles: []
 
 ### 2.4 删除单条经历/荣誉/课程
 
-编辑对应数据文件，删掉那一条即可。不需要改其他任何文件。
+编辑对应数据文件，删掉那一条，运行日期和离线生成脚本。
 
 ---
 
@@ -202,14 +205,14 @@ en:
 
 邮箱以外的联系方式（GitHub、Gitee、X、微信公众号等）：编辑 `_data/social.yml`，改对应字段即可，中英文页面同步生效。
 
-**改邮箱需同步 4 处**：
+**改邮箱需同步 3 处，离线版自动生成**：
 
 1. `_data/social.yml` 的 `email` 字段（唯一权威值）
 2. `_layouts/default.html` 的 JS 字符码数组
 3. `index_empty.html` 的 JS 字符码数组
-4. `portfolio-single-file.html` 的明文邮箱（离线备案页）
 
-`check_portfolio_sync.py` 会自动校验后 3 处与第 1 处一致，漏改会在 CI 报错。
+
+运行 `python update-date.py` 后，`python check_portfolio_sync.py` 会校验两个数组及离线副本。
 
 > ⚠️ **网页底部的所有联系方式（邮箱、GitHub、Gitee、X、微信公众号）均为本人真实有效的账号**，是访客联系你的正式渠道。更新时只能改成你真实拥有并会使用的账号，**禁止**填入示例地址（如 `example.com`）、占位符、假账号或已停用的账号。
 

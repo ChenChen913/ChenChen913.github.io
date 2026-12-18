@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """按北京时间同步更新主页与离线备案页的中英文日期和同步标记。"""
+import yaml
+from check_portfolio_sync import load_data, render
 import os
 import re
 import sys
@@ -42,7 +44,6 @@ def write_atomic(path, content):
 def main():
     beijing = timezone(timedelta(hours=8))
     now = datetime.now(beijing)
-    iso_date = now.date().isoformat()
     zh_date = f"{now.year} 年 {now.month:02d} 月 {now.day:02d} 日"
     en_months = [
         "January", "February", "March", "April", "May", "June",
@@ -73,37 +74,10 @@ def main():
             "personal.yml 英文页脚",
         )
 
-        portfolio = replace_once(
-            portfolio_original,
-            re.compile(rf"(最后同步：)(\d{{4}}-\d{{2}}-\d{{2}})(.*)$", re.M),
-            rf"\g<1>{iso_date}\g<3>",
-            "备案页同步标记",
-        )
-        replacements = [
-            (
-                rf'(<span class="zh">页面最后更新：)({zh_date_pattern})(</span>)',
-                rf"\g<1>{zh_date}\g<3>",
-                "备案页中文页脚",
-            ),
-            (
-                rf'(<span class="en">Last updated: )({en_date_pattern})(</span>)',
-                rf"\g<1>{en_date}\g<3>",
-                "备案页英文页脚",
-            ),
-            (
-                rf'(<span class="zh">离线备案页 · 内容同步于 )({zh_date_pattern})(.*)$',
-                rf"\g<1>{zh_date}\g<3>",
-                "备案页中文顶部日期",
-            ),
-            (
-                rf'(<span class="en">Offline fallback page · Synced )({en_date_pattern})(.*)$',
-                rf"\g<1>{en_date}\g<3>",
-                "备案页英文顶部日期",
-            ),
-        ]
-        for source, replacement, label in replacements:
-            portfolio = replace_once(portfolio, re.compile(source, re.M), replacement, label)
-    except ValueError as e:
+        data = load_data()
+        data["personal"] = yaml.safe_load(personal)
+        portfolio = render(data)
+    except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError) as e:
         print(f"错误：{e}。已中止，未写入任何文件。", file=sys.stderr)
         return 1
 
@@ -123,7 +97,7 @@ def main():
         print(f"错误：写入日期文件失败：{e}", file=sys.stderr)
         return 1
 
-    print(f"Updated: {zh_date} / {en_date} / 最后同步 {iso_date}")
+    print(f"Updated: {zh_date} / {en_date}")
     print("已同步：" + "、".join(label for _, _, label in changes))
     return 0
 

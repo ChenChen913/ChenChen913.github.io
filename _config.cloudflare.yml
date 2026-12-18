@@ -27,3 +27,6 @@ url: "https://chenchen913.pages.dev"
 # 注：Jekyll 多配置合并时数组整体替换而非追加，故本项会覆盖 _config.yml 的默认值。
 include:
   - _headers
+
+# 英文主页最终 URL，磁盘文件均为 en.html
+english_path: "/en"

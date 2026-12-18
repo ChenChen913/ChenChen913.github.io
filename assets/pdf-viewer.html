@@ -40,6 +40,22 @@ sitemap: false
   #toolbar button:hover, #toolbar a.btn:hover { background: #6c7176; }
   #toolbar button:disabled { opacity: 0.4; cursor: default; }
   #toolbar span { margin: 0 4px; }
+  #page-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  @media (max-width: 460px) {
+    #toolbar {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(56px, auto) repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      padding: 8px;
+      text-align: center;
+    }
+    #toolbar .spacer { display: none; }
+    #toolbar button, #toolbar a.btn { padding: 8px 2px; min-height: 36px; }
+    #page-num { grid-column: 3; grid-row: 1; }
+    #btn-next { grid-column: 2; grid-row: 1; }
+    #btn-download { grid-column: 1 / 4; }
+    #btn-fullscreen { grid-column: 4 / 6; }
+  }
   #toolbar .spacer { flex: 1; }
   #pages {
     overflow-y: auto;
@@ -142,6 +158,8 @@ document.getElementById('btn-next').title = T.next;
 document.getElementById('btn-next').setAttribute('aria-label', T.next);
 document.getElementById('btn-zoomin').title = T.zoomin;
 document.getElementById('btn-zoomout').title = T.zoomout;
+document.getElementById('btn-zoomin').setAttribute('aria-label', T.zoomin);
+document.getElementById('btn-zoomout').setAttribute('aria-label', T.zoomout);
 document.getElementById('btn-download').textContent = T.download;
 document.getElementById('btn-fullscreen').textContent = T.fullscreen;
 document.getElementById('loading-text').textContent = T.loading;
@@ -230,7 +248,7 @@ if (!rawFile) {
   init(pdfUrl);
 }
 
-var pdfDoc = null, pageNum = 1, totalPages = 0, scale = 1.2, currentRenderTask = null, renderToken = 0, _cleanupTimer = null;
+var pdfDoc = null, pageNum = 1, totalPages = 0, zoom = 1, currentRenderTask = null, renderToken = 0, _cleanupTimer = null;
 
 function init(url) {
   var fill = document.getElementById('progress-fill');
@@ -258,7 +276,7 @@ function init(url) {
     document.getElementById('btn-prev').disabled = true;
     document.getElementById('btn-next').disabled = totalPages <= 1;
     document.getElementById('page-num').textContent = '1 / ' + totalPages;
-    autoScale();
+    zoom = 1;
     renderPage(1);
   }).catch(function(err) {
     console.error(err);
@@ -278,11 +296,6 @@ window.addEventListener('pagehide', function (e) {
 window.addEventListener('pageshow', function (e) {
   if (e.persisted && !pdfDoc && pdfUrl) init(pdfUrl);
 });
-
-function autoScale() {
-  var w = document.getElementById('pages').clientWidth;
-  scale = Math.max(0.5, (w - 20) / 612); // 612 = US Letter 默认宽度（8.5in × 72dpi）
-}
 
 function renderPage(num) {
   if (!pdfDoc) return;
@@ -304,7 +317,10 @@ function renderPage(num) {
   pdfDoc.getPage(num).then(function(page) {
     // getPage 期间若又触发了新的 renderPage（页码或令牌已变），跳过本次渲染
     if (pageNum !== num || token !== renderToken) return;
-    var viewport = page.getViewport({ scale: scale });
+    // 用页面的实际尺寸适宽；用户缩放是相对适宽的倍数。
+    var width = Math.max(1, document.getElementById('pages').clientWidth - 16);
+    var fit = width / page.getViewport({ scale: 1 }).width;
+    var viewport = page.getViewport({ scale: fit * zoom });
     var canvas = document.createElement('canvas');
     canvas.width = viewport.width;
     canvas.height = viewport.height;
@@ -345,11 +361,11 @@ document.getElementById('btn-next').onclick = function() {
   if (pageNum < totalPages) renderPage(pageNum + 1);
 };
 document.getElementById('btn-zoomin').onclick = function() {
-  scale = Math.min(3, scale + 0.2);
+  zoom = Math.min(3, zoom + 0.2);
   renderPage(pageNum);
 };
 document.getElementById('btn-zoomout').onclick = function() {
-  scale = Math.max(0.5, scale - 0.2);
+  zoom = Math.max(0.5, zoom - 0.2);
   renderPage(pageNum);
 };
 
@@ -358,7 +374,7 @@ var _resizeTimer = null;
 window.addEventListener('resize', function() {
   clearTimeout(_resizeTimer);
   _resizeTimer = setTimeout(function() {
-    autoScale();
+    zoom = 1;
     if (pdfDoc) renderPage(pageNum);
   }, 200);
 });

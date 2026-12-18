@@ -69,6 +69,17 @@ async function exerciseViewer(page, language) {
   await tab.close();
 }
 
+async function checkHomepage(page) {
+  assert.equal(await page.locator("#about .name:visible").count(), 1);
+  assert.equal(await page.locator("#about a, #about button, .profile-actions").count(), 0);
+  assert.equal(await page.locator("#education details").count(), 0);
+  const ids = await page.locator("main > header, main > section").evaluateAll(nodes => nodes.map(n => n.id));
+  const order = ["about", "education", "experience", "skills", "projects", "publications", "contact"];
+  assert.deepEqual(ids, order.filter(id => ids.includes(id)));
+  assert.deepEqual(await page.locator("#nav-links a").evaluateAll(nodes => nodes.map(a => a.hash.slice(1))), ids);
+  assert(await page.locator('#contact a[href^="https://github.com/"]').count() > 0);
+}
+
 async function exercise(browser, base, width, cf) {
   const page = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion: "reduce", locale: "zh-CN" });
   const errors = [];
@@ -78,33 +89,28 @@ async function exercise(browser, base, width, cf) {
     await page.goto(base);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const projects = await page.locator("#projects").count();
-    const shortcut = page.locator('.profile-actions a[href="#projects"]');
-    assert.equal(await shortcut.count(), projects);
+    await checkHomepage(page);
     if (process.env.PREVIEW_DIR && cf) await page.screenshot({path: path.join(process.env.PREVIEW_DIR, width + ".png")});
     await page.click("#theme-toggle");
     const theme = await page.locator("html").getAttribute("data-theme");
     if (projects) {
-      assert(await shortcut.evaluate(a => a.getBoundingClientRect().bottom < innerHeight));
-      await shortcut.click();
+      await page.click('#nav-links a[href="#projects"]');
       await page.locator('#lang-switch[href$="#projects"]').waitFor();
     }
     await page.click("#lang-switch");
     assert.equal(new URL(page.url()).pathname, cf ? "/en" : "/en.html");
+    await checkHomepage(page);
     assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     if (projects) {
       assert.equal(new URL(page.url()).hash, "#projects");
-      await page.locator(".detail-link").first().click();
+      await page.locator("#projects .project-title a").first().click();
       assert.equal(await page.locator("html").getAttribute("lang"), "en");
       await page.click("#detail-lang-btn");
       assert.equal(await page.locator("html").getAttribute("lang"), "zh-CN");
       await page.click(".nav-links .detail-zh");
     }
-    if (await page.locator(".courses").count()) {
-      await page.click(".courses summary");
-      assert(await page.locator(".courses[open]").isVisible());
-    }
-    await page.click('.profile-actions a[href="#contact"]');
+    await page.click('#nav-links a[href="#contact"]');
     assert.equal(new URL(page.url()).hash, "#contact");
     const papers = await page.locator(".pub-title a").evaluateAll(links => links.map(a => a.href));
     for (const href of papers) {
@@ -151,7 +157,9 @@ async function run() {
     }
     const offline = await browser.newPage({ offline: true, locale: "zh-CN" });
     await offline.goto(pathToFileURL(path.resolve("portfolio-single-file.html")).href);
+    await checkHomepage(offline);
     await offline.click("#lang-toggle");
+    await checkHomepage(offline);
     assert.equal(await offline.locator("html").getAttribute("lang"), "en");
     assert(await offline.locator(".avatar img").evaluate(img => img.naturalWidth > 0));
     await offline.click("#theme-toggle");

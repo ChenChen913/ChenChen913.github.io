@@ -199,26 +199,6 @@
   }
 
   .profile-text { flex: 1; min-width: 0; }
-  .profile-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-  .profile-actions a {
-    display: inline-flex; align-items: center; gap: 5px;
-    padding: 0 13px; min-height: 40px;
-    border-radius: 9px; border: 1px solid var(--border-strong);
-    color: var(--ink); background: var(--bg-elevated);
-    font-size: 0.86rem; font-weight: 600; text-decoration: none;
-  }
-  .profile-actions .primary-action { background: var(--ink); color: var(--bg-elevated); border-color: var(--ink); }
-  .profile-actions a:hover { box-shadow: var(--shadow); border-color: var(--accent); }
-  .courses { margin-top: 1em; }
-  .courses summary { cursor: pointer; color: var(--accent); font-size: .9rem; font-weight: 600; }
-  .courses[open] summary { margin-bottom: .65em; }
-  .detail-link, .original-pdf { font-weight: 600; text-underline-offset: 4px; }
-  .project-title, .pub-title, .project-links, .tagline, .tag { overflow-wrap: anywhere; }
-  :is(a, button, summary):focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-  @media (max-width: 400px) {
-    .profile-actions { gap: 6px; }
-    .profile-actions a { padding: 0 9px; font-size: .8rem; }
-  }
 
   /* 头像:长方形(圆角矩形),更像证件照比例 */
   .avatar {
@@ -253,7 +233,6 @@
   }
 
   .name { font-size: 2.3rem; font-weight: 700; letter-spacing: 0.03em; margin-bottom: 0.3em; }
-  .tagline, .project-title, .pub-title { text-wrap: balance; }
   .tagline { font-size: 1rem; color: var(--ink-secondary); }
 
   /* ============================================================

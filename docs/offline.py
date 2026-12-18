@@ -86,8 +86,8 @@ def skills(categories):
 def education(entry):
     details = ""
     if entry.get("courses"):
-        details = (f'<details class="courses"><summary>{text(entry["courses_label"])}</summary>'
-                   f'{tags(entry["courses"])}</details>')
+        details = (f'<p class="sub-label">{text(entry["courses_label"])}</p>'
+                   f'{tags(entry["courses"])}')
     return f'''<div class="card">
   <div class="edu-header"><span class="edu-school">{text(entry["school"])}</span>
   <span class="edu-meta">{text(entry["period"])}</span></div>
@@ -119,17 +119,14 @@ def render(data):
                             f'<h2 class="section-title">{label}</h2>\n{body}\n</section>')
 
     add("about")
-    link = ""
-    if projects:
-        add("projects", lambda lang: cards(projects, lang, "project"))
-        link = ('<a href="#projects" class="primary-action"><span class="zh">查看项目</span>'
-                '<span class="en">Projects</span> ↓</a>')
+    add("education", lambda lang: education(data["education"][lang]))
     if roles:
         add("experience", lambda lang: work(roles, lang))
     add("skills", lambda lang: skills(data["skills"][lang]))
+    if projects:
+        add("projects", lambda lang: cards(projects, lang, "project"))
     if publications:
         add("publications", lambda lang: cards(publications, lang, "pub"))
-    add("education", lambda lang: education(data["education"][lang]))
     add("contact")
 
     zh_date = person["zh"]["footer_updated"].split("：")[-1]
@@ -153,5 +150,5 @@ def render(data):
         contact=pair(labels, "contact"), wechat=pair(social, "wechat"), copyright=pair(person, "footer_copyright"),
         updated=pair(person, "footer_updated"), avatar=base64.b64encode((ROOT / "assets/avatar.jpg").read_bytes()).decode(),
         theme_init=read("_includes/theme-init.html"), css=read("style.css"), js=read("script.js"),
-        projects_link=link, nav="\n".join(nav), sections="\n".join(sections),
+        nav="\n".join(nav), sections="\n".join(sections),
     ) + "\n"
